@@ -1,8 +1,9 @@
 import express, { Request, Response } from "express";
 import cors from "cors";
-
 import { getCurrentTime } from "../testAPI/timeService";
-const { getPollen } = require("../services/PollenAPI");
+
+
+const { getPollen } = require("../services/pollenAPI");
 const router = express.Router();
 
 router.use(cors());

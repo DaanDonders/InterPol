@@ -1,7 +1,7 @@
 import express, { Request, Response } from "express";
 import cors from "cors";
 import pollenRoutes from "./routes/pollenRoutes";
-//const { getPollen } = require("./Services/PollenAPI");
+
 const app = express();
 
 app.use(cors());
