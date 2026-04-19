@@ -1,6 +1,6 @@
 // services/PollenServicesAPI.ts
 const axios = require("axios");
-//import { fetchWeatherApi } from "openmeteo";
+
 
 const params = {
   latitude: 52.52,
@@ -9,7 +9,7 @@ const params = {
 };
 
 
-async function getPollen(lat: number, lon: number) {
+async function getPollen(lat: number, lon: number, currentTime: string) {
   try {
     const responses = await axios.get(
       "https://air-quality-api.open-meteo.com/v1/air-quality",
@@ -18,7 +18,9 @@ async function getPollen(lat: number, lon: number) {
           latitude: lat,
           longitude: lon,
           hourly: "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen",
-          timezone: "auto"
+          timezone: "auto",
+          start_hour: currentTime,
+          end_hour: currentTime
         }
       }
     );

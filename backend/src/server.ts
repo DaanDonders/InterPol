@@ -1,7 +1,6 @@
 import express, { Request, Response } from "express";
 import cors from "cors";
 
-const { getWeather } = require("./Services/PollenAPI");
 const { getPollen } = require("./Services/PollenAPI");
 const app = express();
 
@@ -19,14 +18,16 @@ app.listen(PORT, () => {
 
 
 
-
-app.get("/weather", async (req, res) => {
-    const data = await getWeather(52.37, 4.89);
-    res.json(data);
-});
-
 app.get("/pollen", async (req, res) => {
-    const data = await getPollen(52.37, 4.89);
+    const currentTime = getCurrentTime();
+    const data = await getPollen(52.37, 4.89, currentTime);
+
     res.json(data);
 });
 
+
+function getCurrentTime() {
+    const currentTime = new Date().toISOString().slice(0, 16);
+    console.log(currentTime);
+    return currentTime;
+}
