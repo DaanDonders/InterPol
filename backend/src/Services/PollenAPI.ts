@@ -26,15 +26,15 @@ async function getPollen(lat: number, lon: number, currentTime: string) {
         }
       }
     );
-    console.log(responses.config.url);
-    console.log(responses.config.params);
-    console.log(responses.data)
+    //console.log(responses.config.url);
+    //console.log(responses.config.params);
+    //console.log(responses.data)
     return responses.data;
   }
   catch (error: any) {
-    console.log("STATUS:", error.response?.status);
-    console.log("DATA:", error.response?.data);
-    console.log("PARAMS SENT:", error.config?.params);
+    //console.log("STATUS:", error.response?.status);
+    //console.log("DATA:", error.response?.data);
+    //console.log("PARAMS SENT:", error.config?.params);
     throw error;
   }
 }
