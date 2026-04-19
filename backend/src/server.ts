@@ -1,7 +1,8 @@
 import express, { Request, Response } from "express";
 import cors from "cors";
 
-const { getWeather } = require("./services/PollenAPI");
+const { getWeather } = require("./Services/PollenAPI");
+const { getPollen } = require("./Services/PollenAPI");
 const app = express();
 
 app.use(cors());
@@ -23,3 +24,9 @@ app.get("/weather", async (req, res) => {
     const data = await getWeather(52.37, 4.89);
     res.json(data);
 });
+
+app.get("/pollen", async (req, res) => {
+    const data = await getPollen(52.37, 4.89);
+    res.json(data);
+});
+
