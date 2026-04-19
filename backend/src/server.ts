@@ -1,6 +1,7 @@
 import express, { Request, Response } from "express";
 import cors from "cors";
 
+const { getWeather } = require("./services/PollenAPI");
 const app = express();
 
 app.use(cors());
@@ -13,4 +14,12 @@ app.get("/api/health", (req: Request, res: Response) => {
 const PORT = 3001;
 app.listen(PORT, () => {
     console.log(`Backend running on port ${PORT}`);
+});
+
+
+
+
+app.get("/weather", async (req, res) => {
+    const data = await getWeather(52.37, 4.89);
+    res.json(data);
 });
