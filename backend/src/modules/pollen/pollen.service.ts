@@ -1,8 +1,10 @@
 import { ExternalPollenAdapter } from "./externalPollen.adapter";
 import { PollenResponse } from "./pollen.types";
+import { isValidPollenPoint } from "./pollen.validation";
 
 export class PollenService {
-    private cache = new Map<string, PollenResponse>();
+    private cache = new Map<string, { data: PollenResponse; expiry: number }>;
+    private readonly TTL = 15 * 60 * 1000;
 
     constructor(private adapter: ExternalPollenAdapter) { }
 
@@ -10,19 +12,40 @@ export class PollenService {
         this.validateType(type);
 
         // CACHE HIT
-        if (this.cache.has(type)) {
-            return this.cache.get(type)!;
-        }
-        // CACHE MISS
-        const data = await this.adapter.fetchRawPollen(type);
+        const cached = this.cache.get(type);
+        if (cached) {
+            if (cached.expiry > Date.now()) {
+                return cached.data;
+            }
 
+            // expired → clean it up
+            this.cache.delete(type);
+        }
+
+        // CACHE MISS
+        const rawData = await this.adapter.fetchRawPollen(type);
+
+        const cleanedData = rawData.filter((point) => {
+            const valid = isValidPollenPoint(point);
+
+            if (!valid) {
+                console.warn("Invalid pollen point filtered:", point);
+            }
+
+            return valid;
+        });
         const response: PollenResponse = {
             type,
             unit: "index",
-            data,
+            data: cleanedData,
         };
 
-        this.cache.set(type, response);
+        const expiry = Date.now() + this.TTL;
+
+        this.cache.set(type, {
+            data: response,
+            expiry,
+        });
 
         return response;
     }
