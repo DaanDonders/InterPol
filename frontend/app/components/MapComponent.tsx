@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HeatmapService } from "../services/heatmapService";
-import { HeatmapData } from "../models/heatmap";
-import { fetchPollen } from "../api/pollenApiClient";
+import { HeatmapService } from "../../src/services/heatmapService";
+import { HeatmapData } from "../../src/models/heatmap";
+import { fetchPollen } from "../../src/api/pollenApiClient";
 
 export default function MapComponent() {
     const [data, setData] = useState<HeatmapData>([]);
@@ -24,8 +24,8 @@ export default function MapComponent() {
 
     return (
         <div>
-        <h2>Heatmap data loaded: { data.length } points </h2>
-    {/* Leaflet will go here next */ }
-    </div>
-  );
+            <h2>Heatmap data loaded: {data.length} points </h2>
+            {/* Leaflet will go here next */}
+        </div>
+    );
 }
