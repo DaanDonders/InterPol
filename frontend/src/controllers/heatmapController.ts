@@ -1,6 +1,5 @@
 import { HeatmapService } from "../services/heatmapService";
-
-export type PollenType = "grass" | "tree";
+import { PollenType } from "../models/pollen";
 
 export class HeatmapController {
     private selectedType: PollenType = "grass";

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { HeatmapService } from "./heatmapService";
+import { HEATMAP_CONFIG } from "../configs/heatmap.config";
 
 describe("HeatmapService", () => {
     it("transforms semi-raw pollen data into heatmap format", async () => {
@@ -16,7 +17,7 @@ describe("HeatmapService", () => {
             ],
         });
 
-        const service = new HeatmapService(mockFetch);
+        const service = new HeatmapService(mockFetch, testConfig);
 
         const result = await service.getHeatmapData("grass");
 
@@ -32,10 +33,26 @@ describe("HeatmapService", () => {
             data: [],
         });
 
-        const service = new HeatmapService(mockFetch);
+        const service = new HeatmapService(mockFetch, testConfig);
 
         const result = await service.getHeatmapData("grass");
 
         expect(result).toEqual([]);
+
     });
+
+    const testConfig = {
+        grass: {
+            maxIntensity: 100,
+            radius: 20,
+            opacity: 0.8,
+            gradient: {},
+        },
+        tree: {
+            maxIntensity: 100,
+            radius: 20,
+            opacity: 0.8,
+            gradient: {},
+        },
+    };
 });

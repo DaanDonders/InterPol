@@ -1,21 +1,30 @@
 import { FetchPollenFn } from "../api/pollenApi.types";
-import { HeatmapData } from "../models/heatmap";
+import { PollenType } from "../models/pollen";
+import { HeatmapConfig, HeatmapData } from "../models/heatmap";
 import { PollenResponse } from "../models/pollen";
-import { normalizeIntensity } from "../utils/intensity";
 
 export class HeatmapService {
-    constructor(private fetchPollen: FetchPollenFn) { }
+    constructor(
+        private fetchPollen: FetchPollenFn,
+        private config: Record<PollenType, HeatmapConfig>
+    ) { }
 
-    async getHeatmapData(type: string): Promise<HeatmapData> {
+    async getHeatmapData(type: PollenType): Promise<HeatmapData> {
         const response = await this.fetchPollen(type);
-        return this.transformToHeatmap(response);
+        const config = this.config[type];
+
+        if (!config) {
+            throw new Error(`Missing heatmap config for type: ${type}`);
+        }
+
+        return this.transformToHeatmap(response, config);
     }
 
-    private transformToHeatmap(response: PollenResponse): HeatmapData {
+    private transformToHeatmap(response: PollenResponse, config: HeatmapConfig): HeatmapData {
         return response.data.map(point => [
             point.latitude,
             point.longitude,
-            normalizeIntensity(point.intensity)
+            Math.min(point.intensity / config.maxIntensity, 1)
         ]);
     }
 }

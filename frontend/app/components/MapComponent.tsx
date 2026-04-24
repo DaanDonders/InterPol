@@ -1,21 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { HeatmapController } from "../../src/controllers/heatmapController";
-import { HeatmapService } from "../../src/services/heatmapService";
-import { fetchPollen } from "../../src/api/pollenApiClient";
 import { HeatmapData } from "../../src/models/heatmap";
+import { createHeatmapController } from "../../src/composition/heatmap.composition";
+
 
 export default function MapComponent() {
     const [data, setData] = useState<HeatmapData>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const controller = useMemo(() => {
-        return new HeatmapController(
-            new HeatmapService(fetchPollen)
-        );
-    }, []);
+    const controller = useMemo(() => createHeatmapController(), []);
 
     useEffect(() => {
         async function load() {

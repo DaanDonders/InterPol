@@ -10,3 +10,5 @@ export interface PollenResponse {
     unit: string;
     data: PollenPoint[];
 }
+
+export type PollenType = "grass" | "tree";
