@@ -40,4 +40,29 @@ describe("PollenService", () => {
             "Invalid pollen type"
         );
     });
+
+    it("uses cache on repeated calls", async () => {
+        let callCount = 0;
+
+        const mockAdapter = {
+            fetchRawPollen: async () => {
+                callCount++;
+                return [
+                    {
+                        latitude: 52,
+                        longitude: 5,
+                        timestamp: "2026-01-01",
+                        intensity: 50,
+                    },
+                ];
+            },
+        };
+
+        const service = new PollenService(mockAdapter as any);
+
+        await service.getPollen("grass");
+        await service.getPollen("grass");
+
+        expect(callCount).toBe(1); // only called once
+    });
 });
