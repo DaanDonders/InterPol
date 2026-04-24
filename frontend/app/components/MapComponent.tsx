@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { HeatmapController } from "../../src/controllers/heatmapController";
 import { HeatmapService } from "../../src/services/heatmapService";
 import { fetchPollen } from "../../src/api/pollenApiClient";
 import { HeatmapData } from "../../src/models/heatmap";
@@ -10,12 +11,19 @@ export default function MapComponent() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const service = new HeatmapService(fetchPollen);
+    const controller = useMemo(() => {
+        return new HeatmapController(
+            new HeatmapService(fetchPollen)
+        );
+    }, []);
 
     useEffect(() => {
         async function load() {
+            setLoading(true);
+            setError(null);
+
             try {
-                const heatmap = await service.getHeatmapData("grass");
+                const heatmap = await controller.loadData();
                 setData(heatmap);
             } catch (err) {
                 setError("Failed to load data");
@@ -26,7 +34,7 @@ export default function MapComponent() {
         }
 
         load();
-    }, []);
+    }, [controller]);
 
     if (loading) return <p>Loading heatmap...</p>;
     if (error) return <p>{error}</p>;
