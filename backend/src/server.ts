@@ -1,23 +1,24 @@
-import express, { Request, Response } from "express";
+import express from "express";
 import cors from "cors";
-import { getPollen } from "./modules/pollen/pollen.controller";
+import pollenRoutes from "./routes/pollenRoutes";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-app.get("/api/health", (req: Request, res: Response) => {
+// routes
+app.use("/api", pollenRoutes);
+
+// health check
+app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
 });
-
-app.get("/pollen", getPollen);
 
 const PORT = 3001;
 
 app.listen(PORT, () => {
     console.log(`Backend running on port ${PORT}`);
 });
-
 
 
