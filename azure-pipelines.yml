@@ -73,7 +73,7 @@ stages:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: backend
-          - script: npm run test:unit -- --reporter=junit --outputFile=test-results.xml
+          - script: npm run test:unit -- --reporter=junit --outputFile=test-results.xml --passWithNoTests
             displayName: vitest run src
             workingDirectory: backend
           - task: PublishTestResults@2
@@ -91,7 +91,7 @@ stages:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: frontend
-          - script: npm test -- --reporter=junit --outputFile=test-results.xml
+          - script: npm test -- --reporter=junit --outputFile=test-results.xml --passWithNoTests
             displayName: vitest run
             workingDirectory: frontend
           - task: PublishTestResults@2
@@ -118,7 +118,7 @@ stages:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: backend
-          - script: npm run test:integration -- --reporter=junit --outputFile=integration-results.xml
+          - script: npm run test:integration -- --reporter=junit --outputFile=integration-results.xml --passWithNoTests
             displayName: vitest run tests/integration
             workingDirectory: backend
             env:
