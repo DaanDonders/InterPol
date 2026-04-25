@@ -75,3 +75,10 @@ next-env.d.ts
 *.pem
 *.key
 *.cert
+
+# =========================
+# AI tooling (personal / generated)
+# =========================
+.aidesigner/
+CLAUDE.md
+.mcp.json

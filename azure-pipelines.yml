@@ -1,0 +1,127 @@
+# InterPol — CI pipeline for Azure DevOps.
+# Lints, typechecks, tests, and builds both backend (Express/TS) and frontend
+# (Next.js 16). Backend integration tests use @testcontainers/postgresql, which
+# needs Docker — ubuntu-latest agents ship with Docker preinstalled.
+
+trigger:
+  branches:
+    include:
+      - main
+      - design
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  NODE_VERSION: "20.x"
+
+stages:
+  - stage: CI
+    displayName: Build & test
+    jobs:
+      - job: Backend
+        displayName: Backend (Express)
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            displayName: Use Node $(NODE_VERSION)
+            inputs:
+              versionSpec: $(NODE_VERSION)
+
+          - task: Cache@2
+            displayName: Cache backend npm
+            inputs:
+              key: 'npm | "$(Agent.OS)" | backend/package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)" | backend/
+              path: backend/node_modules
+
+          - script: npm ci
+            displayName: Install
+            workingDirectory: backend
+
+          - script: npm run typecheck
+            displayName: Typecheck
+            workingDirectory: backend
+
+          - script: npm test -- --reporter=junit --outputFile=test-results.xml
+            displayName: Unit + integration tests
+            workingDirectory: backend
+            env:
+              # Testcontainers picks an ephemeral host port for Postgres; no
+              # explicit DATABASE_URL needed for these tests.
+              CI: "true"
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: backend/test-results.xml
+              failTaskOnFailedTests: true
+
+          - script: npm run build
+            displayName: Compile TypeScript
+            workingDirectory: backend
+
+      - job: Frontend
+        displayName: Frontend (Next.js)
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            displayName: Use Node $(NODE_VERSION)
+            inputs:
+              versionSpec: $(NODE_VERSION)
+
+          - task: Cache@2
+            displayName: Cache frontend npm
+            inputs:
+              key: 'npm | "$(Agent.OS)" | frontend/package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)" | frontend/
+              path: frontend/node_modules
+
+          - task: Cache@2
+            displayName: Cache .next/cache
+            inputs:
+              key: 'next | "$(Agent.OS)" | frontend/package-lock.json | "$(Build.SourceVersion)"'
+              restoreKeys: |
+                next | "$(Agent.OS)" | frontend/package-lock.json
+                next | "$(Agent.OS)" |
+              path: frontend/.next/cache
+
+          - script: npm ci
+            displayName: Install
+            workingDirectory: frontend
+
+          - script: npm run lint
+            displayName: Lint (ESLint)
+            workingDirectory: frontend
+
+          - script: npx tsc --noEmit
+            displayName: Typecheck
+            workingDirectory: frontend
+
+          - script: npm test -- --reporter=junit --outputFile=test-results.xml
+            displayName: Unit tests (Vitest)
+            workingDirectory: frontend
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: frontend/test-results.xml
+              failTaskOnFailedTests: true
+
+          - script: npm run build
+            displayName: Build (next build)
+            workingDirectory: frontend
+            env:
+              # The frontend never calls the backend at build time, but Next
+              # still validates env access — supply a dummy URL so build succeeds.
+              NEXT_PUBLIC_API_URL: "http://localhost:3001"
