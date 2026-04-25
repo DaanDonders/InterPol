@@ -1,7 +1,6 @@
 # InterPol — CI pipeline for Azure DevOps.
-# Lints, typechecks, tests, and builds both backend (Express/TS) and frontend
-# (Next.js 16). Backend integration tests use @testcontainers/postgresql, which
-# needs Docker — ubuntu-latest agents ship with Docker preinstalled.
+# Four sequential stages: static analysis → unit tests → integration tests → E2E.
+# Each stage gates the next so failures fail fast at the cheapest layer.
 
 trigger:
   branches:
@@ -16,112 +15,220 @@ pr:
 
 variables:
   NODE_VERSION: "20.x"
+  POSTGRES_DB: interpol_db
+  POSTGRES_USER: admin
+  POSTGRES_PASSWORD: admin
 
 stages:
-  - stage: CI
-    displayName: Build & test
+  # ----------------------------------------------------------------------
+  # 1. STATIC — no code execution: lint, typecheck, compile.
+  # ----------------------------------------------------------------------
+  - stage: Static
+    displayName: Static analysis
     jobs:
-      - job: Backend
-        displayName: Backend (Express)
-        pool:
-          vmImage: ubuntu-latest
+      - job: BackendStatic
+        displayName: Backend lint & typecheck
+        pool: { vmImage: ubuntu-latest }
         steps:
-          - task: NodeTool@0
-            displayName: Use Node $(NODE_VERSION)
-            inputs:
-              versionSpec: $(NODE_VERSION)
-
-          - task: Cache@2
-            displayName: Cache backend npm
-            inputs:
-              key: 'npm | "$(Agent.OS)" | backend/package-lock.json'
-              restoreKeys: |
-                npm | "$(Agent.OS)" | backend/
-              path: backend/node_modules
-
-          - script: npm ci
-            displayName: Install
-            workingDirectory: backend
-
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: backend
           - script: npm run typecheck
-            displayName: Typecheck
+            displayName: tsc --noEmit
+            workingDirectory: backend
+          - script: npm run build
+            displayName: tsc (compile)
             workingDirectory: backend
 
-          - script: npm test -- --reporter=junit --outputFile=test-results.xml
-            displayName: Unit + integration tests
-            workingDirectory: backend
+      - job: FrontendStatic
+        displayName: Frontend lint & typecheck
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: frontend
+          - script: npm run lint
+            displayName: ESLint
+            workingDirectory: frontend
+          - script: npx tsc --noEmit
+            displayName: tsc --noEmit
+            workingDirectory: frontend
+          - script: npm run build
+            displayName: next build
+            workingDirectory: frontend
             env:
-              # Testcontainers picks an ephemeral host port for Postgres; no
-              # explicit DATABASE_URL needed for these tests.
-              CI: "true"
+              NEXT_PUBLIC_API_URL: "http://localhost:3001"
 
+  # ----------------------------------------------------------------------
+  # 2. UNIT — fast in-process tests, no external services.
+  # ----------------------------------------------------------------------
+  - stage: Unit
+    displayName: Unit tests
+    dependsOn: Static
+    jobs:
+      - job: BackendUnit
+        displayName: Backend unit tests
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: backend
+          - script: npm run test:unit -- --reporter=junit --outputFile=test-results.xml
+            displayName: vitest run src
+            workingDirectory: backend
           - task: PublishTestResults@2
-            displayName: Publish test results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: backend/test-results.xml
+              testRunTitle: Backend unit
               failTaskOnFailedTests: true
 
-          - script: npm run build
-            displayName: Compile TypeScript
-            workingDirectory: backend
-
-      - job: Frontend
-        displayName: Frontend (Next.js)
-        pool:
-          vmImage: ubuntu-latest
+      - job: FrontendUnit
+        displayName: Frontend unit tests
+        pool: { vmImage: ubuntu-latest }
         steps:
-          - task: NodeTool@0
-            displayName: Use Node $(NODE_VERSION)
-            inputs:
-              versionSpec: $(NODE_VERSION)
-
-          - task: Cache@2
-            displayName: Cache frontend npm
-            inputs:
-              key: 'npm | "$(Agent.OS)" | frontend/package-lock.json'
-              restoreKeys: |
-                npm | "$(Agent.OS)" | frontend/
-              path: frontend/node_modules
-
-          - task: Cache@2
-            displayName: Cache .next/cache
-            inputs:
-              key: 'next | "$(Agent.OS)" | frontend/package-lock.json | "$(Build.SourceVersion)"'
-              restoreKeys: |
-                next | "$(Agent.OS)" | frontend/package-lock.json
-                next | "$(Agent.OS)" |
-              path: frontend/.next/cache
-
-          - script: npm ci
-            displayName: Install
-            workingDirectory: frontend
-
-          - script: npm run lint
-            displayName: Lint (ESLint)
-            workingDirectory: frontend
-
-          - script: npx tsc --noEmit
-            displayName: Typecheck
-            workingDirectory: frontend
-
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: frontend
           - script: npm test -- --reporter=junit --outputFile=test-results.xml
-            displayName: Unit tests (Vitest)
+            displayName: vitest run
             workingDirectory: frontend
-
           - task: PublishTestResults@2
-            displayName: Publish test results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: frontend/test-results.xml
+              testRunTitle: Frontend unit
               failTaskOnFailedTests: true
 
-          - script: npm run build
-            displayName: Build (next build)
+  # ----------------------------------------------------------------------
+  # 3. INTEGRATION — backend hits a real Postgres via Testcontainers.
+  # ubuntu-latest agents ship with Docker preinstalled, which Testcontainers
+  # uses to spin up an ephemeral Postgres per test file.
+  # ----------------------------------------------------------------------
+  - stage: Integration
+    displayName: Integration tests
+    dependsOn: Unit
+    jobs:
+      - job: BackendIntegration
+        displayName: Backend integration tests
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: backend
+          - script: npm run test:integration -- --reporter=junit --outputFile=integration-results.xml
+            displayName: vitest run tests/integration
+            workingDirectory: backend
+            env:
+              CI: "true"
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: backend/integration-results.xml
+              testRunTitle: Backend integration
+              failTaskOnFailedTests: true
+
+  # ----------------------------------------------------------------------
+  # 4. E2E — Playwright drives the full stack: Postgres + backend + frontend.
+  # ----------------------------------------------------------------------
+  - stage: E2E
+    displayName: End-to-end tests
+    dependsOn: Integration
+    jobs:
+      - job: Playwright
+        displayName: Playwright (Chromium)
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 20
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(NODE_VERSION) }
+
+          - script: docker compose -f docker/docker-compose.yml up -d db
+            displayName: Start Postgres
+
+          - script: |
+              for i in {1..30}; do
+                docker exec interpol-db pg_isready -U $(POSTGRES_USER) && exit 0
+                sleep 1
+              done
+              echo "Postgres did not become ready in time" >&2
+              exit 1
+            displayName: Wait for Postgres
+
+          - script: npm ci
+            displayName: Install backend
+            workingDirectory: backend
+
+          - script: npm ci
+            displayName: Install frontend
+            workingDirectory: frontend
+
+          - script: npm ci
+            displayName: Install e2e
+            workingDirectory: e2e
+
+          - script: npx playwright install --with-deps chromium
+            displayName: Install Playwright browsers
+            workingDirectory: e2e
+
+          - script: |
+              nohup npm run dev > ../backend.log 2>&1 &
+              echo $! > ../backend.pid
+            displayName: Start backend
+            workingDirectory: backend
+            env:
+              DATABASE_URL: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:5433/$(POSTGRES_DB)"
+              SESSION_SECRET: "ci-test-secret"
+              FRONTEND_ORIGIN: "http://localhost:3000"
+              PORT: "3001"
+
+          - script: |
+              nohup npm run dev > ../frontend.log 2>&1 &
+              echo $! > ../frontend.pid
+            displayName: Start frontend
             workingDirectory: frontend
             env:
-              # The frontend never calls the backend at build time, but Next
-              # still validates env access — supply a dummy URL so build succeeds.
               NEXT_PUBLIC_API_URL: "http://localhost:3001"
+
+          - script: |
+              for i in {1..60}; do
+                curl -fsS http://localhost:3001/api/health && \
+                  curl -fsS http://localhost:3000 > /dev/null && exit 0
+                sleep 1
+              done
+              echo "Servers did not become ready" >&2
+              cat backend.log frontend.log
+              exit 1
+            displayName: Wait for servers
+
+          - script: npm test -- --reporter=junit --reporter=list
+            displayName: playwright test
+            workingDirectory: e2e
+            env:
+              PLAYWRIGHT_JUNIT_OUTPUT_NAME: e2e-results.xml
+              BASE_URL: "http://localhost:3000"
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: e2e/e2e-results.xml
+              testRunTitle: E2E
+              failTaskOnFailedTests: true
+
+          - task: PublishPipelineArtifact@1
+            condition: failed()
+            displayName: Publish Playwright report on failure
+            inputs:
+              targetPath: e2e/playwright-report
+              artifact: playwright-report
+
+          - script: |
+              [ -f backend.pid ] && kill $(cat backend.pid) || true
+              [ -f frontend.pid ] && kill $(cat frontend.pid) || true
+              docker compose -f docker/docker-compose.yml down -v
+            displayName: Tear down
+            condition: always()
