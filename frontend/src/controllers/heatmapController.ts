@@ -2,7 +2,7 @@ import { HeatmapService } from "../services/heatmapService";
 import { PollenType } from "../models/pollen";
 
 export class HeatmapController {
-    private selectedType: PollenType = "grass";
+    private selectedType: PollenType = "olive";
 
     constructor(private service: HeatmapService) { }
 

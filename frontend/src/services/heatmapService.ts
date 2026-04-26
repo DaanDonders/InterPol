@@ -9,7 +9,7 @@ export class HeatmapService {
         private config: Record<PollenType, HeatmapConfig>
     ) { }
 
-    async getHeatmapData(type: PollenType): Promise<HeatmapData> {
+    async getHeatmapData(type: PollenType) {
         const response = await this.fetchPollen(type);
         const config = this.config[type];
 
@@ -17,7 +17,10 @@ export class HeatmapService {
             throw new Error(`Missing heatmap config for type: ${type}`);
         }
 
-        return this.transformToHeatmap(response, config);
+        return {
+            data: this.transformToHeatmap(response, config),
+            config,
+        };
     }
 
     private transformToHeatmap(response: PollenResponse, config: HeatmapConfig): HeatmapData {

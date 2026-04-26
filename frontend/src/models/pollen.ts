@@ -11,4 +11,4 @@ export interface PollenResponse {
     data: PollenPoint[];
 }
 
-export type PollenType = "grass" | "tree";
+export type PollenType = "alder" | "birch" | "grass" | "mugwort" | "olive" | "ragweed";

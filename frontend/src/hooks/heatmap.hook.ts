@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { HeatmapData } from "../models/heatmap";
+import { HeatmapData, HeatmapConfig } from "../models/heatmap";
 import { addHeatmapLayer } from "../leaflet/heatmapLayer";
 
 type LeafletMap = L.Map;
 type LeafletLayer = L.Layer;
 
-export function useHeatmap(data: HeatmapData) {
+export function useHeatmap(data: HeatmapData, config: HeatmapConfig) {
     const mapRef = useRef<LeafletMap | null>(null);
     const layerRef = useRef<LeafletLayer | null>(null);
     const [ready, setReady] = useState(false);
@@ -21,15 +21,16 @@ export function useHeatmap(data: HeatmapData) {
         let cancelled = false;
 
         (async () => {
-            // remove old layer safely
-            if (
-                layerRef.current &&
-                typeof layerRef.current.remove === "function"
-            ) {
-                layerRef.current.remove();
+            // Safer cleanup
+            if (layerRef.current && mapRef.current) {
+                mapRef.current.removeLayer(layerRef.current);
             }
 
-            const layer = await addHeatmapLayer(mapRef.current, data);
+            const layer = await addHeatmapLayer(
+                mapRef.current,
+                data,
+                config
+            );
 
             if (!cancelled) {
                 layerRef.current = layer;
@@ -39,7 +40,7 @@ export function useHeatmap(data: HeatmapData) {
         return () => {
             cancelled = true;
         };
-    }, [data, ready]);
+    }, [data, config, ready]);
 
     return {
         onMapReady,

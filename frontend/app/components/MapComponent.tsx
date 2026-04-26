@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 
-import { HeatmapData } from "../../src/models/heatmap";
+import { HeatmapData, HeatmapConfig } from "../../src/models/heatmap";
 import { createHeatmapController } from "../../src/composition/heatmap.composition";
 import { useHeatmap } from "../../src/hooks/heatmap.hook";
 
@@ -14,18 +14,21 @@ const LeafletMap = dynamic(
 
 export default function MapComponent() {
     const [data, setData] = useState<HeatmapData>([]);
+    const [config, setConfig] = useState<HeatmapConfig | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const controller = useMemo(createHeatmapController, []);
 
-    const { onMapReady } = useHeatmap(data);
+    const { onMapReady } = useHeatmap(data, config!);
 
     useEffect(() => {
         async function load() {
             try {
-                const heatmap = await controller.loadData();
-                setData(heatmap);
+                const result = await controller.loadData();
+
+                setData(result.data);
+                setConfig(result.config);
             } catch (err) {
                 console.error(err);
                 setError("Failed to load data");
@@ -39,6 +42,7 @@ export default function MapComponent() {
 
     if (loading) return <p>Loading heatmap...</p>;
     if (error) return <p>{error}</p>;
+    if (!config) return <p>Initializing heatmap...</p>;
 
     return <LeafletMap onMapReady={onMapReady} />;
 }

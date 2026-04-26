@@ -10,7 +10,7 @@ export class PollenService {
     constructor(private adapter: ExternalPollenAdapter) { }
 
     // -----------------------------
-    // SINGLE POINT VERSION
+    // SINGLE POINT VERSION (still using hardcoded coordinates)
     // -----------------------------
     async getPollen(type: string): Promise<PollenResponse> {
         this.validateType(type);
@@ -93,7 +93,7 @@ export class PollenService {
     // VALIDATION
     // -----------------------------
     private validateType(type: string) {
-        const allowed = ["grass", "tree"];
+        const allowed = ["alder", "birch", "grass", "mugwort", "olive", "ragweed"];
 
         if (!allowed.includes(type)) {
             throw new Error(`Invalid pollen type: ${type}`);

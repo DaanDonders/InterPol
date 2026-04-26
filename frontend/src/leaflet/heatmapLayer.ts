@@ -1,22 +1,23 @@
-import { HeatmapData } from "../models/heatmap";
+"use client";
+
+import L from "leaflet";
+import "leaflet.heat";
 
 export async function addHeatmapLayer(
     map: any,
-    data: HeatmapData
-) {
-    const L = await import("leaflet");
+    data: any,
+    config: any) {
 
-    const layer = L.layerGroup();
-
-    data.forEach(([lat, lng, intensity]) => {
-        L.circleMarker([lat, lng], {
-            radius: 5 + intensity * 10,
-            color: "red",
-            fillOpacity: 0.5,
-        }).addTo(layer);
+    const heatLayer = (L as any).heatLayer(data, {
+        radius: config.radius,
+        blur: config.blur,
+        maxZoom: config.maxZoom,
+        max: 1,
+        gradient: config.gradient,
+        minOpacity: config.opacity,
     });
 
-    layer.addTo(map);
+    heatLayer.addTo(map);
 
-    return layer;
+    return heatLayer;
 }
