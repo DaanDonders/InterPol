@@ -4,11 +4,14 @@ import os from "os";
 
 const geoip = require("geoip-lite");
 
+// Fallback: center of the Netherlands. geoip-lite cannot resolve private IPs
+// (192.168.x.x, 10.x.x.x), which is what `getLocalIp` returns in local dev.
+const NL_CENTER: [number, number] = [52.1, 5.3];
+
 export function getLocationFromIP() {
     const ip = getLocalIp();
-    const { ll } = geoip.lookup(ip);//haalt longitude en lattitude op van ip locatie
-    const [lat, lon] = ll;
-    return ll;
+    const lookup = ip ? geoip.lookup(ip) : null;
+    return lookup?.ll ?? NL_CENTER;
 }
 
 

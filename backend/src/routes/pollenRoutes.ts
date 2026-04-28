@@ -3,7 +3,7 @@ import cors from "cors";
 import { getCurrentTime } from "../system/time";
 import { getLocationFromIP } from "../system/location";
 
-const { getPollen } = require("../services/pollenAPI");
+const { getPollen } = require("../Services/PollenAPI");
 const router = express.Router();
 
 router.use(cors());
