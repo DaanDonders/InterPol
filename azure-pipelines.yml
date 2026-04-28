@@ -1,8 +1,16 @@
 # InterPol — CI pipeline for Azure DevOps.
-# Four sequential stages: static analysis → unit tests → integration tests → E2E.
+# Four sequential stages: static analysis -> unit tests -> integration tests -> E2E.
 # Each stage gates the next so failures fail fast at the cheapest layer.
+#
+# Notes:
+#   * Microsoft-hosted ubuntu-22.04 is pinned for reproducibility.
+#   * Build artifacts (backend dist + frontend .next) are produced once in the
+#     Static stage and reused by the E2E stage to avoid duplicate compilation.
+#   * Playwright manages the backend + frontend processes itself via its
+#     `webServer` config. The pipeline only provisions Postgres + env vars.
 
 trigger:
+  batch: true
   branches:
     include:
       - main
@@ -12,52 +20,83 @@ pr:
   branches:
     include:
       - main
+      - design
 
 variables:
   NODE_VERSION: "20.x"
+  AGENT_IMAGE: "ubuntu-22.04"
   POSTGRES_DB: interpol_db
   POSTGRES_USER: admin
   POSTGRES_PASSWORD: admin
+  # Avoid noisy npm output on hosted agents.
+  npm_config_fund: "false"
+  npm_config_audit: "false"
 
 stages:
   # ----------------------------------------------------------------------
   # 1. STATIC — no code execution: lint, typecheck, compile.
+  # Publishes build artifacts that the E2E stage reuses.
   # ----------------------------------------------------------------------
   - stage: Static
     displayName: Static analysis
     jobs:
       - job: BackendStatic
         displayName: Backend lint & typecheck
-        pool: { vmImage: ubuntu-latest }
+        pool: { vmImage: $(AGENT_IMAGE) }
         steps:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: backend
+
           - script: npm run typecheck
             displayName: tsc --noEmit
             workingDirectory: backend
+
           - script: npm run build
             displayName: tsc (compile)
             workingDirectory: backend
 
+          # tsc only emits .ts -> .js. Schema.sql is loaded at runtime by
+          # initDb() relative to __dirname, so it must sit next to the compiled
+          # server.js. Copy it into dist so `node dist/server.js` works in E2E.
+          - script: cp src/schema.sql dist/schema.sql
+            displayName: Copy schema.sql into dist
+            workingDirectory: backend
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish backend build
+            inputs:
+              targetPath: backend/dist
+              artifact: backend-dist
+
       - job: FrontendStatic
-        displayName: Frontend lint & typecheck
-        pool: { vmImage: ubuntu-latest }
+        displayName: Frontend lint & typecheck & build
+        pool: { vmImage: $(AGENT_IMAGE) }
         steps:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: frontend
+
           - script: npm run lint
             displayName: ESLint
             workingDirectory: frontend
+
           - script: npx tsc --noEmit
             displayName: tsc --noEmit
             workingDirectory: frontend
+
           - script: npm run build
             displayName: next build
             workingDirectory: frontend
             env:
               NEXT_PUBLIC_API_URL: "http://localhost:3001"
+              NEXT_TELEMETRY_DISABLED: "1"
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish frontend build
+            inputs:
+              targetPath: frontend/.next
+              artifact: frontend-next
 
   # ----------------------------------------------------------------------
   # 2. UNIT — fast in-process tests, no external services.
@@ -68,43 +107,51 @@ stages:
     jobs:
       - job: BackendUnit
         displayName: Backend unit tests
-        pool: { vmImage: ubuntu-latest }
+        pool: { vmImage: $(AGENT_IMAGE) }
         steps:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: backend
+
           - script: npm run test:unit -- --reporter=junit --outputFile=test-results.xml --passWithNoTests
             displayName: vitest run src
             workingDirectory: backend
+
           - task: PublishTestResults@2
+            displayName: Publish backend unit results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: backend/test-results.xml
               testRunTitle: Backend unit
               failTaskOnFailedTests: true
+              mergeTestResults: true
 
       - job: FrontendUnit
         displayName: Frontend unit tests
-        pool: { vmImage: ubuntu-latest }
+        pool: { vmImage: $(AGENT_IMAGE) }
         steps:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: frontend
+
           - script: npm test -- --reporter=junit --outputFile=test-results.xml --passWithNoTests
             displayName: vitest run
             workingDirectory: frontend
+
           - task: PublishTestResults@2
+            displayName: Publish frontend unit results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: frontend/test-results.xml
               testRunTitle: Frontend unit
               failTaskOnFailedTests: true
+              mergeTestResults: true
 
   # ----------------------------------------------------------------------
   # 3. INTEGRATION — backend hits a real Postgres via Testcontainers.
-  # ubuntu-latest agents ship with Docker preinstalled, which Testcontainers
+  # ubuntu-22.04 agents ship with Docker preinstalled, which Testcontainers
   # uses to spin up an ephemeral Postgres per test file.
   # ----------------------------------------------------------------------
   - stage: Integration
@@ -113,26 +160,43 @@ stages:
     jobs:
       - job: BackendIntegration
         displayName: Backend integration tests
-        pool: { vmImage: ubuntu-latest }
+        pool: { vmImage: $(AGENT_IMAGE) }
+        timeoutInMinutes: 20
         steps:
           - template: ./.azure/templates/setup-node.yml
             parameters:
               workingDirectory: backend
+
+          - script: docker info
+            displayName: Verify Docker available (for Testcontainers)
+
           - script: npm run test:integration -- --reporter=junit --outputFile=integration-results.xml --passWithNoTests
             displayName: vitest run tests/integration
             workingDirectory: backend
             env:
               CI: "true"
+              # Testcontainers picks these up; harmless if unused.
+              TESTCONTAINERS_RYUK_DISABLED: "true"
+
           - task: PublishTestResults@2
+            displayName: Publish backend integration results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: backend/integration-results.xml
               testRunTitle: Backend integration
               failTaskOnFailedTests: true
+              mergeTestResults: true
 
   # ----------------------------------------------------------------------
   # 4. E2E — Playwright drives the full stack: Postgres + backend + frontend.
+  #
+  # We let Playwright manage the backend and frontend processes via the
+  # webServer config in e2e/playwright.config.ts. The pipeline only:
+  #   1. brings up Postgres,
+  #   2. installs deps and downloads the build artifacts produced in Static,
+  #   3. exports env vars that the spawned servers inherit,
+  #   4. runs `playwright test` and tears Postgres down on the way out.
   # ----------------------------------------------------------------------
   - stage: E2E
     displayName: End-to-end tests
@@ -140,95 +204,125 @@ stages:
     jobs:
       - job: Playwright
         displayName: Playwright (Chromium)
-        pool: { vmImage: ubuntu-latest }
-        timeoutInMinutes: 20
+        pool: { vmImage: $(AGENT_IMAGE) }
+        timeoutInMinutes: 25
+        variables:
+          DATABASE_URL: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:5433/$(POSTGRES_DB)"
+          SESSION_SECRET: "ci-test-secret"
+          FRONTEND_ORIGIN: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          PORT: "3001"
+          CI: "true"
+          NEXT_TELEMETRY_DISABLED: "1"
         steps:
           - task: NodeTool@0
-            inputs: { versionSpec: $(NODE_VERSION) }
+            displayName: Use Node $(NODE_VERSION)
+            inputs:
+              versionSpec: $(NODE_VERSION)
 
           - script: docker compose -f docker/docker-compose.yml up -d db
             displayName: Start Postgres
 
           - script: |
-              for i in {1..30}; do
-                docker exec interpol-db pg_isready -U $(POSTGRES_USER) && exit 0
+              set -e
+              for i in $(seq 1 60); do
+                if docker exec interpol-db pg_isready -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)" >/dev/null 2>&1; then
+                  echo "Postgres is ready."
+                  exit 0
+                fi
                 sleep 1
               done
               echo "Postgres did not become ready in time" >&2
+              docker logs interpol-db || true
               exit 1
             displayName: Wait for Postgres
 
-          - script: npm ci
-            displayName: Install backend
-            workingDirectory: backend
+          # Backend deps are needed at runtime (express, pg, ...).
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: backend
 
-          - script: npm ci
-            displayName: Install frontend
-            workingDirectory: frontend
+          # Frontend deps are needed for `next start`.
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: frontend
 
-          - script: npm ci
-            displayName: Install e2e
-            workingDirectory: e2e
+          - template: ./.azure/templates/setup-node.yml
+            parameters:
+              workingDirectory: e2e
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download backend build
+            inputs:
+              artifact: backend-dist
+              path: backend/dist
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download frontend build
+            inputs:
+              artifact: frontend-next
+              path: frontend/.next
+
+          # Cache Playwright browsers across runs. The version is part of the
+          # key so an upgrade invalidates the cache.
+          - task: Cache@2
+            displayName: Cache Playwright browsers
+            inputs:
+              key: 'playwright | "$(Agent.OS)" | e2e/package-lock.json'
+              restoreKeys: |
+                playwright | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.cache/ms-playwright
 
           - script: npx playwright install --with-deps chromium
             displayName: Install Playwright browsers
             workingDirectory: e2e
-
-          - script: |
-              nohup npm run dev > ../backend.log 2>&1 &
-              echo $! > ../backend.pid
-            displayName: Start backend
-            workingDirectory: backend
             env:
-              DATABASE_URL: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:5433/$(POSTGRES_DB)"
-              SESSION_SECRET: "ci-test-secret"
-              FRONTEND_ORIGIN: "http://localhost:3000"
-              PORT: "3001"
+              PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/.cache/ms-playwright
 
-          - script: |
-              nohup npm run dev > ../frontend.log 2>&1 &
-              echo $! > ../frontend.pid
-            displayName: Start frontend
-            workingDirectory: frontend
-            env:
-              NEXT_PUBLIC_API_URL: "http://localhost:3001"
-
-          - script: |
-              for i in {1..60}; do
-                curl -fsS http://localhost:3001/api/health && \
-                  curl -fsS http://localhost:3000 > /dev/null && exit 0
-                sleep 1
-              done
-              echo "Servers did not become ready" >&2
-              cat backend.log frontend.log
-              exit 1
-            displayName: Wait for servers
-
-          - script: npm test -- --reporter=junit --reporter=list
+          - script: npm test
             displayName: playwright test
             workingDirectory: e2e
             env:
-              PLAYWRIGHT_JUNIT_OUTPUT_NAME: e2e-results.xml
+              PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/.cache/ms-playwright
               BASE_URL: "http://localhost:3000"
+              # Inherited by the backend webServer that Playwright spawns:
+              DATABASE_URL: $(DATABASE_URL)
+              SESSION_SECRET: $(SESSION_SECRET)
+              FRONTEND_ORIGIN: $(FRONTEND_ORIGIN)
+              PORT: $(PORT)
+              # Inherited by the frontend webServer that Playwright spawns:
+              NEXT_PUBLIC_API_URL: $(NEXT_PUBLIC_API_URL)
+              NEXT_TELEMETRY_DISABLED: $(NEXT_TELEMETRY_DISABLED)
 
           - task: PublishTestResults@2
+            displayName: Publish E2E results
             condition: succeededOrFailed()
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: e2e/e2e-results.xml
               testRunTitle: E2E
               failTaskOnFailedTests: true
+              mergeTestResults: true
 
           - task: PublishPipelineArtifact@1
-            condition: failed()
-            displayName: Publish Playwright report on failure
+            displayName: Publish Playwright report
+            condition: succeededOrFailed()
+            continueOnError: true
             inputs:
               targetPath: e2e/playwright-report
-              artifact: playwright-report
+              artifact: playwright-report-$(System.JobAttempt)
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish Playwright traces
+            condition: failed()
+            continueOnError: true
+            inputs:
+              targetPath: e2e/test-results
+              artifact: playwright-traces-$(System.JobAttempt)
 
           - script: |
-              [ -f backend.pid ] && kill $(cat backend.pid) || true
-              [ -f frontend.pid ] && kill $(cat frontend.pid) || true
-              docker compose -f docker/docker-compose.yml down -v
+              echo "=== docker logs interpol-db (tail) ==="
+              docker logs --tail 200 interpol-db || true
+              docker compose -f docker/docker-compose.yml down -v || true
             displayName: Tear down
             condition: always()

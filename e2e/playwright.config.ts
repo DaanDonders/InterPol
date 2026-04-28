@@ -1,17 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const isCI = !!process.env.CI;
+
 export default defineConfig({
     testDir: "./tests",
     fullyParallel: true,
-    forbidOnly: !!process.env.CI,
-    retries: process.env.CI ? 2 : 0,
-    workers: process.env.CI ? 1 : undefined,
-    reporter: process.env.CI
-        ? [["junit", { outputFile: "results.xml" }], ["html"]]
+    forbidOnly: isCI,
+    retries: isCI ? 2 : 0,
+    workers: isCI ? 1 : undefined,
+    reporter: isCI
+        ? [["junit", { outputFile: "e2e-results.xml" }], ["html", { open: "never" }], ["list"]]
         : [["list"], ["html"]],
 
     use: {
-        baseURL: "http://localhost:3000",
+        baseURL: process.env.BASE_URL ?? "http://localhost:3000",
         trace: "on-first-retry",
         screenshot: "only-on-failure",
     },
@@ -25,20 +27,26 @@ export default defineConfig({
 
     // Auto-start both servers before tests. Postgres must already be running
     // (e.g. `docker compose -f ../docker/docker-compose.yml up -d`).
+    // In CI we run the production builds for speed and stability; locally we
+    // run the dev servers so iteration is fast.
     webServer: [
         {
-            command: "npm run dev",
+            command: isCI ? "node dist/server.js" : "npm run dev",
             cwd: "../backend",
             url: "http://localhost:3001/api/health",
-            reuseExistingServer: !process.env.CI,
+            reuseExistingServer: !isCI,
             timeout: 120_000,
+            stdout: "pipe",
+            stderr: "pipe",
         },
         {
-            command: "npm run dev",
+            command: isCI ? "npm run start" : "npm run dev",
             cwd: "../frontend",
             url: "http://localhost:3000",
-            reuseExistingServer: !process.env.CI,
+            reuseExistingServer: !isCI,
             timeout: 120_000,
+            stdout: "pipe",
+            stderr: "pipe",
         },
     ],
 });

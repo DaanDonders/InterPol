@@ -80,5 +80,5 @@ next-env.d.ts
 # AI tooling (personal / generated)
 # =========================
 .aidesigner/
-CLAUDE.md
+/CLAUDE.md
 .mcp.json
