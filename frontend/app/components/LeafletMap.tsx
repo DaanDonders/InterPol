@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import L from "leaflet";
 
 type Props = {
     center?: [number, number];
     zoom?: number;
-    onMapReady?: (map: L.Map) => void;
+    onMapReady?: (map: any) => void;
 };
 
 export default function LeafletMap({
@@ -14,11 +13,18 @@ export default function LeafletMap({
     zoom = 8,
     onMapReady,
 }: Props) {
-    const mapRef = useRef<L.Map | null>(null);
+    const mapRef = useRef<any>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         if (!containerRef.current || mapRef.current) return;
+
+        const L = (window as any).L;
+
+        if (!L) {
+            console.error("Leaflet not loaded yet");
+            return;
+        }
 
         const map = L.map(containerRef.current).setView(center, zoom);
 

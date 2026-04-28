@@ -1,14 +1,25 @@
 "use client";
 
-import L from "leaflet";
-import "leaflet.heat";
-
 export async function addHeatmapLayer(
     map: any,
     data: any,
-    config: any) {
+    config: any
+) {
+    if (typeof window === "undefined") return;
 
-    const heatLayer = (L as any).heatLayer(data, {
+    const L = (window as any).L;
+
+    // 👇 wait for plugin to attach
+    let retries = 0;
+    while (!L?.heatLayer) {
+        if (retries > 20) {
+            throw new Error("leaflet.heat failed to load");
+        }
+        await new Promise(res => setTimeout(res, 50));
+        retries++;
+    }
+
+    const heatLayer = L.heatLayer(data, {
         radius: config.radius,
         blur: config.blur,
         maxZoom: config.maxZoom,

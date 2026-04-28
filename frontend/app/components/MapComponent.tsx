@@ -18,9 +18,7 @@ export default function MapComponent() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const controller = useMemo(createHeatmapController, []);
-
-    const { onMapReady } = useHeatmap(data, config!);
+    const controller = useMemo(() => createHeatmapController(), []);
 
     useEffect(() => {
         async function load() {
@@ -40,9 +38,12 @@ export default function MapComponent() {
         load();
     }, [controller]);
 
+    const heatmap = useHeatmap(data, config);
+
+
     if (loading) return <p>Loading heatmap...</p>;
     if (error) return <p>{error}</p>;
     if (!config) return <p>Initializing heatmap...</p>;
 
-    return <LeafletMap onMapReady={onMapReady} />;
+    return <LeafletMap onMapReady={heatmap?.onMapReady} />;
 }
