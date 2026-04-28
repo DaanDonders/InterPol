@@ -54,5 +54,11 @@ describe("HeatmapService", () => {
             opacity: 0.8,
             gradient: {},
         },
+        weed: {
+            maxIntensity: 100,
+            radius: 20,
+            opacity: 0.8,
+            gradient: {},
+        },
     };
 });

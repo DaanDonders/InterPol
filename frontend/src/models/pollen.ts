@@ -11,4 +11,16 @@ export interface PollenResponse {
     data: PollenPoint[];
 }
 
-export type PollenType = "grass" | "tree";
+// Aligned with the Dutch session schema (bomen/grassen/kruiden):
+//   tree  ↔ bomen
+//   grass ↔ grassen
+//   weed  ↔ kruiden
+export type PollenType = "grass" | "tree" | "weed";
+
+export const POLLEN_TYPES: readonly PollenType[] = ["grass", "tree", "weed"] as const;
+
+export const POLLEN_TYPE_LABELS: Record<PollenType, string> = {
+    grass: "Graspollen",
+    tree: "Boompollen",
+    weed: "Kruidpollen",
+};

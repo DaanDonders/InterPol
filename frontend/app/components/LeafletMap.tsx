@@ -1,5 +1,6 @@
 "use client";
 
+import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 
@@ -9,14 +10,26 @@ type Props = {
     onMapReady?: (map: L.Map) => void;
 };
 
+// Center of NL — sensible default that frames all 7 station markers.
+const NL_CENTER: [number, number] = [52.1, 5.3];
+
 export default function LeafletMap({
-    center = [52.37, 4.89],
-    zoom = 8,
+    center = NL_CENTER,
+    zoom = 7,
     onMapReady,
 }: Props) {
     const mapRef = useRef<L.Map | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const onMapReadyRef = useRef(onMapReady);
 
+    // Keep the latest onMapReady callable without retriggering map init.
+    useEffect(() => {
+        onMapReadyRef.current = onMapReady;
+    }, [onMapReady]);
+
+    // Initialise the map once. We deliberately omit `center`/`zoom` from the
+    // dep array — re-initialising the map on every prop change would tear
+    // down all overlays. Prop changes are propagated via the second effect.
     useEffect(() => {
         if (!containerRef.current || mapRef.current) return;
 
@@ -27,19 +40,19 @@ export default function LeafletMap({
         }).addTo(map);
 
         mapRef.current = map;
-
-        onMapReady?.(map);
+        onMapReadyRef.current?.(map);
 
         return () => {
             map.remove();
             mapRef.current = null;
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    return (
-        <div
-            ref={containerRef}
-            style={{ height: "500px", width: "100%" }}
-        />
-    );
+    // Update the view when the parent passes new coords or zoom.
+    useEffect(() => {
+        mapRef.current?.setView(center, zoom);
+    }, [center, zoom]);
+
+    return <div ref={containerRef} className="w-full h-full" />;
 }

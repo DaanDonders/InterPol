@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { HeatmapData } from "../models/heatmap";
+import type { Map as LeafletMap, Layer } from "leaflet";
+import { HeatmapData, HeatmapConfig } from "../models/heatmap";
 import { addHeatmapLayer } from "../leaflet/heatmapLayer";
 
-type LeafletMap = L.Map;
-type LeafletLayer = L.Layer;
-
-export function useHeatmap(data: HeatmapData) {
+export function useHeatmap(data: HeatmapData, config: HeatmapConfig) {
     const mapRef = useRef<LeafletMap | null>(null);
-    const layerRef = useRef<LeafletLayer | null>(null);
+    const layerRef = useRef<Layer | null>(null);
     const [ready, setReady] = useState(false);
 
     function onMapReady(map: LeafletMap) {
@@ -16,32 +14,32 @@ export function useHeatmap(data: HeatmapData) {
     }
 
     useEffect(() => {
-        if (!ready || !mapRef.current || data.length === 0) return;
+        if (!ready || !mapRef.current || !config) return;
 
         let cancelled = false;
+        const map = mapRef.current;
+
+        // Drop the previous layer before painting the new one. Doing this
+        // synchronously (vs. inside the async IIFE) avoids a brief flash where
+        // both layers are stacked on the map.
+        layerRef.current?.remove();
+        layerRef.current = null;
+
+        if (data.length === 0) return;
 
         (async () => {
-            // remove old layer safely
-            if (
-                layerRef.current &&
-                typeof layerRef.current.remove === "function"
-            ) {
-                layerRef.current.remove();
+            const layer = await addHeatmapLayer(map, data, config);
+            if (cancelled) {
+                layer.remove();
+                return;
             }
-
-            const layer = await addHeatmapLayer(mapRef.current!, data);
-
-            if (!cancelled) {
-                layerRef.current = layer;
-            }
+            layerRef.current = layer;
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [data, ready]);
+    }, [data, ready, config]);
 
-    return {
-        onMapReady,
-    };
+    return { onMapReady };
 }
