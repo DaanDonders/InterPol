@@ -2,6 +2,7 @@ import { FetchPollenFn } from "../api/pollenApi.types";
 import { PollenType } from "../models/pollen";
 import { HeatmapConfig, HeatmapData } from "../models/heatmap";
 import { PollenResponse } from "../models/pollen";
+import { log } from "util";
 
 export class HeatmapService {
     constructor(
@@ -27,7 +28,7 @@ export class HeatmapService {
         return response.data.map(point => [
             point.latitude,
             point.longitude,
-            Math.min(point.intensity / config.maxIntensity, 1)
+            Math.log1p(point.intensity) / Math.log1p(config.maxIntensity)
         ]);
     }
 }

@@ -1,7 +1,8 @@
+import { log } from "console";
 import { ExternalPollenAdapter } from "./externalPollen.adapter";
-import { GridStrategy } from "./grid/grid.strategy";
 import { PollenResponse, PollenPoint } from "./pollen.types";
 import { isValidPollenPoint } from "./pollen.validation";
+import { RegionStrategy } from "./strategies/region.strategy";
 
 export class PollenService {
     private cache = new Map<string, { data: PollenResponse; expiry: number }>();
@@ -50,10 +51,10 @@ export class PollenService {
     // -----------------------------
     // BATCH VERSION (HEATMAP)
     // -----------------------------
-    async getPollenBatch(type: string, grid: GridStrategy): Promise<PollenResponse> {
+    async getPollenBatch(type: string, strategy: RegionStrategy): Promise<PollenResponse> {
         this.validateType(type);
 
-        const cacheKey = `batch:${type}:${grid.constructor.name}`;
+        const cacheKey = `batch:${type}:${strategy.constructor.name}`;
 
         const cached = this.cache.get(cacheKey);
         if (cached && cached.expiry > Date.now()) {
@@ -62,18 +63,15 @@ export class PollenService {
 
         const time = new Date().toISOString();
 
-        const gridPoints = grid.generate();
+        const regions = strategy.getRegions();
 
-        const points: PollenPoint[] = await this.adapter.fetchBatch(
-            gridPoints.map(p => ({
-                lat: p.lat,
-                lon: p.lon,
-                type,
-                time
-            }))
+        const regionData = await Promise.all(
+            regions.map(r =>
+                this.adapter.fetchPoint(r.lat, r.lon, type, time)
+            )
         );
 
-        const cleanedData = points.filter(isValidPollenPoint);
+        const cleanedData = regionData.filter(isValidPollenPoint);
 
         const response: PollenResponse = {
             type,

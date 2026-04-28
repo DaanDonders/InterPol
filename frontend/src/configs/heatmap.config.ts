@@ -2,9 +2,9 @@ import { HeatmapConfig } from "../models/heatmap";
 import { PollenType } from "../models/pollen";
 
 const BASE_CONFIG: Omit<HeatmapConfig, "gradient" | "maxIntensity"> = {
-    radius: 20,
-    blur: 15,
-    maxZoom: 10,
+    radius: 45,
+    blur: 35,
+    maxZoom: 12,
     opacity: 0.8,
 };
 

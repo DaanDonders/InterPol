@@ -9,7 +9,7 @@ export async function addHeatmapLayer(
 
     const L = (window as any).L;
 
-    // 👇 wait for plugin to attach
+    // Wait for plugin to attach
     let retries = 0;
     while (!L?.heatLayer) {
         if (retries > 20) {
@@ -23,7 +23,7 @@ export async function addHeatmapLayer(
         radius: config.radius,
         blur: config.blur,
         maxZoom: config.maxZoom,
-        max: 1,
+        max: 0.6,
         gradient: config.gradient,
         minOpacity: config.opacity,
     });

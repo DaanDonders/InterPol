@@ -1,12 +1,12 @@
 import { Request, Response } from "express";
 import { PollenService } from "./pollen.service";
 import { ExternalPollenAdapter } from "./externalPollen.adapter";
-import { NLSparseGrid } from "./grid/nl.sparse";
+import { NLRegionModel } from "./strategies/nl.region.model";
 
 const service = new PollenService(new ExternalPollenAdapter());
 
-// Single grid instance, adjustable for development/testing purposes. May be extended to support multiple grids or dynamic grid generation in the future.
-const grid = new NLSparseGrid();
+// Single regionstrategy instance, adjustable for development/testing purposes. May be extended to support multiple countries or dynamic generation in the future.
+const strategy = new NLRegionModel();
 
 export const getPollen = async (req: Request, res: Response) => {
     try {
@@ -34,7 +34,7 @@ export const getPollenHeatmap = async (req: Request, res: Response) => {
             return res.status(400).json({ error: "Missing 'type' query param" });
         }
 
-        const result = await service.getPollenBatch(type, grid);
+        const result = await service.getPollenBatch(type, strategy);
 
         res.json(result);
     } catch (err) {
