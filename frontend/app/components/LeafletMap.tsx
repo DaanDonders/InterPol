@@ -60,5 +60,5 @@ export default function LeafletMap({
         mapRef.current?.setView(center, zoom);
     }, [center, zoom]);
 
-    return <div ref={containerRef} className="w-full h-full" />;
+    return <div ref={containerRef} className="w-full h-[500px]" />;
 }

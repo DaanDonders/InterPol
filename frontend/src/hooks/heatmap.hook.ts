@@ -7,10 +7,10 @@ type LeafletLayer = any;
 
 export function useHeatmap(field: FieldModel | null) {
     const mapRef = useRef<LeafletMap | null>(null);
-    const layerRef = useRef<Layer | null>(null);
+    const layerRef = useRef<LeafletLayer | null>(null);
     const [ready, setReady] = useState(false);
 
-    function onMapReady(map: LeafletMap) {
+    function onMapReady(map: any) {
         mapRef.current = map;
         setReady(true);
     }
@@ -19,15 +19,6 @@ export function useHeatmap(field: FieldModel | null) {
         if (!ready || !mapRef.current || !field) return;
 
         let cancelled = false;
-        const map = mapRef.current;
-
-        // Drop the previous layer before painting the new one. Doing this
-        // synchronously (vs. inside the async IIFE) avoids a brief flash where
-        // both layers are stacked on the map.
-        layerRef.current?.remove();
-        layerRef.current = null;
-
-        if (data.length === 0) return;
 
         (async () => {
             // cleanup previous layer
@@ -47,5 +38,7 @@ export function useHeatmap(field: FieldModel | null) {
         };
     }, [field, ready]);
 
-    return { onMapReady };
+    return {
+        onMapReady,
+    };
 }
