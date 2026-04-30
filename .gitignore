@@ -4,18 +4,30 @@
 node_modules/
 
 # =========================
-# Next.js (frontend)
+# Build output
 # =========================
-frontend/.next/
-frontend/out/
-frontend/build/
+.next/
+out/
+dist/
+build/
 
 # =========================
-# Backend (Express)
+# Caches
 # =========================
-backend/node_modules/
-backend/dist/
-backend/build/
+.cache/
+.eslintcache
+
+# =========================
+# Tests
+# =========================
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+playwright/.cache/
+results.xml
+cypress/screenshots/
+cypress/videos/
 
 # =========================
 # Environment variables
@@ -49,11 +61,26 @@ next-env.d.ts
 # =========================
 .vscode/
 .idea/
+.claude/
 
 # =========================
-# Azure / deployment artifacts
+# Deployment
+# =========================
+.vercel/
+
+# =========================
+# Secrets / certs
 # =========================
 *.local
 *.pem
 *.key
 *.cert
+
+# =========================
+# AI tooling (personal / generated)
+# =========================
+.aidesigner/
+.claude/
+/CLAUDE.md
+.mcp.json
+.azure/

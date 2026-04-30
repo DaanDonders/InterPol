@@ -7,8 +7,9 @@ services:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin
     ports:
-      - "5433:5433"
+      - "5433:5432"
     volumes:
+      - interpol-db-data:/var/lib/postgresql/data
   pgadmin:
     image: dpage/pgadmin4
     container_name: interpol-pgadmin
@@ -19,3 +20,6 @@ services:
       - "5050:80"
     depends_on:
       - db
+
+volumes:
+  interpol-db-data:

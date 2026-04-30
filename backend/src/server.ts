@@ -1,16 +1,22 @@
-import express, { Request, Response } from "express";
-import cors from "cors";
+import { app } from "./app";
+import { initDb } from "./db";
+import pollenRoutes from "./routes/pollenRoutes";
+import { getPollen } from "./modules/pollen/pollen.controller";
 
-const app = express();
+// Pollen routes from the externe-api and heatmap-generator merges. They mount
+// onto the `app` instance configured in ./app (CORS + session + JSON body).
+app.use("/api", pollenRoutes);
+app.get("/pollen", getPollen);
 
-app.use(cors());
-app.use(express.json());
+const PORT = Number(process.env.PORT) || 3001;
 
-app.get("/api/health", (req: Request, res: Response) => {
-    res.json({ status: "ok" });
-});
-
-const PORT = 3001;
-app.listen(PORT, () => {
-    console.log(`Backend running on port ${PORT}`);
-});
+initDb()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(`Backend running on port ${PORT}`);
+        });
+    })
+    .catch((err) => {
+        console.error("Failed to initialize database:", err);
+        process.exit(1);
+    });
