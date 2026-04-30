@@ -58,6 +58,7 @@ export class PollenService {
 
         const cached = this.cache.get(cacheKey);
         if (cached && cached.expiry > Date.now()) {
+            console.log(cached.data);
             return cached.data;
         }
 

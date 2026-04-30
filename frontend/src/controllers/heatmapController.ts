@@ -2,12 +2,12 @@ import { HeatmapService } from "../services/heatmapService";
 import { PollenType } from "../models/pollen";
 
 export class HeatmapController {
-    private selectedType: PollenType = "alder";
+    private selectedType: PollenType = "birch";
 
     constructor(private service: HeatmapService) { }
 
     async loadData() {
-        return this.service.getHeatmapData(this.selectedType);
+        return this.service.getField(this.selectedType);
     }
 
     async setType(type: PollenType) {
