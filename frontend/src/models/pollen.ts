@@ -15,7 +15,7 @@ export interface PollenResponse {
 //   tree  ↔ bomen
 //   grass ↔ grassen
 //   weed  ↔ kruiden
-export type PollenType = "grass" | "tree" | "weed";
+export type PollenType = "alder" | "birch" | "grass" | "mugwort" | "olive" | "ragweed" | "weed";
 
 export const POLLEN_TYPES: readonly PollenType[] = ["grass", "tree", "weed"] as const;
 

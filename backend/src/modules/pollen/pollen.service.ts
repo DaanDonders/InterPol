@@ -1,57 +1,98 @@
+import { log } from "console";
 import { ExternalPollenAdapter } from "./externalPollen.adapter";
-import { PollenResponse } from "./pollen.types";
+import { PollenResponse, PollenPoint } from "./pollen.types";
 import { isValidPollenPoint } from "./pollen.validation";
+import { RegionStrategy } from "./strategies/region.strategy";
 
 export class PollenService {
-    private cache = new Map<string, { data: PollenResponse; expiry: number }>;
+    private cache = new Map<string, { data: PollenResponse; expiry: number }>();
     private readonly TTL = 15 * 60 * 1000;
 
     constructor(private adapter: ExternalPollenAdapter) { }
 
+    // -----------------------------
+    // SINGLE POINT VERSION (still using hardcoded coordinates)
+    // -----------------------------
     async getPollen(type: string): Promise<PollenResponse> {
         this.validateType(type);
 
-        // CACHE HIT
-        const cached = this.cache.get(type);
-        if (cached) {
-            if (cached.expiry > Date.now()) {
-                return cached.data;
-            }
+        const cacheKey = `single:${type}`;
 
-            // expired → clean it up
-            this.cache.delete(type);
+        const cached = this.cache.get(cacheKey);
+        if (cached && cached.expiry > Date.now()) {
+            return cached.data;
         }
 
-        // CACHE MISS
-        const rawData = await this.adapter.fetchRawPollen(type);
+        const point: PollenPoint = await this.adapter.fetchPoint(
+            52.37,
+            4.89,
+            type,
+            new Date().toISOString()
+        );
 
-        const cleanedData = rawData.filter((point) => {
-            const valid = isValidPollenPoint(point);
+        const cleanedData = isValidPollenPoint(point)
+            ? [point]
+            : [];
 
-            if (!valid) {
-                console.warn("Invalid pollen point filtered:", point);
-            }
-
-            return valid;
-        });
         const response: PollenResponse = {
             type,
             unit: "index",
             data: cleanedData,
         };
 
-        const expiry = Date.now() + this.TTL;
-
-        this.cache.set(type, {
+        this.cache.set(cacheKey, {
             data: response,
-            expiry,
+            expiry: Date.now() + this.TTL,
         });
 
         return response;
     }
 
+    // -----------------------------
+    // BATCH VERSION (HEATMAP)
+    // -----------------------------
+    async getPollenBatch(type: string, strategy: RegionStrategy): Promise<PollenResponse> {
+        this.validateType(type);
+
+        const cacheKey = `batch:${type}:${strategy.constructor.name}`;
+
+        const cached = this.cache.get(cacheKey);
+        if (cached && cached.expiry > Date.now()) {
+            console.log(cached.data);
+            return cached.data;
+        }
+
+        const time = new Date().toISOString();
+
+        const regions = strategy.getRegions();
+
+        const regionData = await Promise.all(
+            regions.map(r =>
+                this.adapter.fetchPoint(r.lat, r.lon, type, time)
+            )
+        );
+
+        const cleanedData = regionData.filter(isValidPollenPoint);
+
+        const response: PollenResponse = {
+            type,
+            unit: "index",
+            data: cleanedData,
+        };
+
+        this.cache.set(cacheKey, {
+            data: response,
+            expiry: Date.now() + this.TTL,
+        });
+
+        return response;
+    }
+
+    // -----------------------------
+    // VALIDATION
+    // -----------------------------
     private validateType(type: string) {
-        const allowed = ["grass", "tree"];
+        const allowed = ["alder", "birch", "grass", "mugwort", "olive", "ragweed"];
 
         if (!allowed.includes(type)) {
             throw new Error(`Invalid pollen type: ${type}`);

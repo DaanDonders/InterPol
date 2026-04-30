@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { Map as LeafletMap, Layer } from "leaflet";
-import { HeatmapData, HeatmapConfig } from "../models/heatmap";
-import { addHeatmapLayer } from "../leaflet/heatmapLayer";
+import { FieldModel } from "../domain/field";
+import { addCanvasFieldLayer } from "../leaflet/heatmapLayer";
 
-export function useHeatmap(data: HeatmapData, config: HeatmapConfig) {
+type LeafletMap = any;
+type LeafletLayer = any;
+
+export function useHeatmap(field: FieldModel | null) {
     const mapRef = useRef<LeafletMap | null>(null);
     const layerRef = useRef<Layer | null>(null);
     const [ready, setReady] = useState(false);
@@ -14,7 +16,7 @@ export function useHeatmap(data: HeatmapData, config: HeatmapConfig) {
     }
 
     useEffect(() => {
-        if (!ready || !mapRef.current || !config) return;
+        if (!ready || !mapRef.current || !field) return;
 
         let cancelled = false;
         const map = mapRef.current;
@@ -28,18 +30,22 @@ export function useHeatmap(data: HeatmapData, config: HeatmapConfig) {
         if (data.length === 0) return;
 
         (async () => {
-            const layer = await addHeatmapLayer(map, data, config);
-            if (cancelled) {
-                layer.remove();
-                return;
+            // cleanup previous layer
+            if (layerRef.current && mapRef.current) {
+                mapRef.current.removeLayer(layerRef.current);
             }
-            layerRef.current = layer;
+
+            const layer = addCanvasFieldLayer(mapRef.current, field);
+
+            if (!cancelled) {
+                layerRef.current = layer;
+            }
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [data, ready, config]);
+    }, [field, ready]);
 
     return { onMapReady };
 }

@@ -1,7 +1,7 @@
 import { FetchPollenFn } from "../api/pollenApi.types";
 import { PollenType } from "../models/pollen";
-import { HeatmapConfig, HeatmapData } from "../models/heatmap";
-import { PollenResponse } from "../models/pollen";
+import { HeatmapConfig } from "../models/heatmap";
+import { createFieldModel, Bounds } from "../domain/field";
 
 export class HeatmapService {
     constructor(
@@ -9,7 +9,7 @@ export class HeatmapService {
         private config: Record<PollenType, HeatmapConfig>
     ) { }
 
-    async getHeatmapData(type: PollenType): Promise<HeatmapData> {
+    async getField(type: PollenType) {
         const response = await this.fetchPollen(type);
         const config = this.config[type];
 
@@ -17,14 +17,22 @@ export class HeatmapService {
             throw new Error(`Missing heatmap config for type: ${type}`);
         }
 
-        return this.transformToHeatmap(response, config);
-    }
+        // Netherlands bounds (move to config later)
+        const bounds: Bounds = {
+            minLat: 50.75,
+            maxLat: 53.7,
+            minLng: 3.3,
+            maxLng: 7.2,
+        };
 
-    private transformToHeatmap(response: PollenResponse, config: HeatmapConfig): HeatmapData {
-        return response.data.map(point => [
-            point.latitude,
-            point.longitude,
-            Math.min(point.intensity / config.maxIntensity, 1)
-        ]);
+        const field = createFieldModel(
+            response.data,
+            bounds
+        );
+
+        return {
+            field,
+            config,
+        };
     }
 }

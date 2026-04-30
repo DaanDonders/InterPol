@@ -2,12 +2,11 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
-import L from "leaflet";
 
 type Props = {
     center?: [number, number];
     zoom?: number;
-    onMapReady?: (map: L.Map) => void;
+    onMapReady?: (map: any) => void;
 };
 
 // Center of NL — sensible default that frames all 7 station markers.
@@ -18,7 +17,7 @@ export default function LeafletMap({
     zoom = 7,
     onMapReady,
 }: Props) {
-    const mapRef = useRef<L.Map | null>(null);
+    const mapRef = useRef<any>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const onMapReadyRef = useRef(onMapReady);
 
@@ -32,6 +31,13 @@ export default function LeafletMap({
     // down all overlays. Prop changes are propagated via the second effect.
     useEffect(() => {
         if (!containerRef.current || mapRef.current) return;
+
+        const L = (window as any).L;
+
+        if (!L) {
+            console.error("Leaflet not loaded yet");
+            return;
+        }
 
         const map = L.map(containerRef.current).setView(center, zoom);
 
